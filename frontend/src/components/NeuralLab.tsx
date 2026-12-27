@@ -3,7 +3,7 @@ import { fmt } from '../api';
 
 interface Neuron { w: number[]; b: number; dw: number[]; db: number }
 interface State {
-  id: string; iteration: number; loss: number; accuracy: number; grid: number[]; layers: Neuron[][];
+  params: number[]; iteration: number; loss: number; accuracy: number; grid: number[]; layers: Neuron[][];
   points: { x: number; y: number; target: number; score: number }[];
 }
 async function post(url: string, body: object): Promise<State> {
@@ -25,12 +25,13 @@ export default function NeuralLab() {
   const run = useRef(0); // ignores replies that arrive after a reset
 
   const stop = () => { active.current = false; setRunning(false); };
+  const network = () => ({ nin: cfg.nin, nout: cfg.nout, dataset: cfg.dataset, hidden: cfg.hidden.split(',').map(Number) });
   async function reset() {
     stop();
     const mine = ++run.current;
     setError('');
     try {
-      const s = await post('/api/nn', { nin: cfg.nin, nout: cfg.nout, dataset: cfg.dataset, hidden: cfg.hidden.split(',').map(Number) });
+      const s = await post('/api/nn', network());
       if (mine === run.current) { setState(s); setLosses([s.loss]); }
     } catch (e) { setState(null); setError((e as Error).message); }
   }
@@ -41,7 +42,7 @@ export default function NeuralLab() {
     let s = state;
     try {
       while (active.current && mine === run.current && s.iteration < cfg.iterations) {
-        s = await post(`/api/nn/${s.id}/train`, { steps: Math.min(2, cfg.iterations - s.iteration), lr: cfg.lr });
+        s = await post('/api/nn/train', { ...network(), params: s.params, iteration: s.iteration, steps: Math.min(2, cfg.iterations - s.iteration), lr: cfg.lr });
         if (mine !== run.current) return;
         setState(s); setLosses(l => [...l, s.loss]);
       }

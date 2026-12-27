@@ -38,7 +38,9 @@ class NetworkConfig(BaseModel):
     dataset: Literal['moons', 'circles'] = 'moons'
 
 
-class TrainRequest(BaseModel):
+class TrainRequest(NetworkConfig):
+    params: list[float] = Field(max_length=500)
+    iteration: int = Field(0, ge=0)
     steps: int = Field(2, ge=1, le=10)
     lr: float = Field(0.2, gt=0, le=2)
 
@@ -48,16 +50,16 @@ def new_network(c: NetworkConfig):
     return training.snapshot(training.create(c.nin, c.hidden, c.nout, c.dataset))
 
 
-@app.post('/api/nn/{session}/train')
-def train_network(session: str, req: TrainRequest):
-    s = training.SESSIONS.get(session)
-    if s is None:
-        raise HTTPException(404, 'Session expired. Press Reset.')
+@app.post('/api/nn/train')
+def train_network(req: TrainRequest):
     try:
+        s = training.create(req.nin, req.hidden, req.nout, req.dataset,
+                            params=req.params, iteration=req.iteration)
         training.train(s, req.steps, req.lr)
         return training.snapshot(s)
     except (ValueError, OverflowError) as e:
         raise HTTPException(400, str(e))
+
 
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
